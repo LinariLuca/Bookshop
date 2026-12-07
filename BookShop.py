@@ -1,209 +1,118 @@
+"""
+Bookshop logic (no input() and no print()): a warehouse of books stored in a JSON file.
+
+File format: {"Books": [{"Title", "Author", "ISBN", "Format", "Language", "Year", "Publishing_house"}, ...]}
+Every change is validated FIRST and only then written to disk, so the file never contains invalid data.
+"""
+
+import hmac
 import json
+import os
+from pathlib import Path
 
-class BookShop():
-
-    def __init__(self):
-        self.__nameF = "Book_warehouse.json"
-        self.__number_of_books = len(self.read_json())
-
-    #read_json: it returns the complete list of all books in which there are specific fields for each.
-    def read_json(self) -> list:
-        fileBooks = open(self.getNameJsonFile())
-        dataFile = json.load(fileBooks)['Books']
-        fileBooks.close()
-        
-        return dataFile
-        
-    def getNumberOfBooks(self) -> int:
-        return len(self.read_json())
-    
-    def getNameJsonFile(self) -> str:
-        return self.__nameF
-    
-    #check_input: method used to check that the fields entered by the user are correct and comply with the parameters for strings
-    def check_input(self, title: str, author: str, ISBN: str, format: str, language: str, year: str, publishing_house: str) -> bool:
-        list_compr = [title, author, ISBN, format, language, year, publishing_house]
-
-        list_new = [isinstance(x, str) for x in list_compr if x and x.strip() != ""]
-
-        return all(list_new)
-    
-    #getViewBooks: Method for displaying all book's title within the JSON file in a single view.
-    def getViewBooks(self) -> None:
-        
-        listTitle = [x['Title'] for x in self.read_json()]
-
-        print(f"Specifically, the titles of the books in my warehouse are as follows:: \n{', '.join(listTitle)}")
+# The file is looked up next to this script, so the program works from any folder.
+DEFAULT_FILE = Path(__file__).with_name("Book_warehouse.json")
+FIELDS = ("Title", "Author", "ISBN", "Format", "Language", "Year", "Publishing_house")
+FORMATS = ("Papier", "eBook")
+MASTER_PASSWORD_VARIABLE = "BOOKSHOP_MASTER_PASSWORD"
 
 
-    #check_title_books: method for check if the new title book already exists. If not exists i can add a new book with this title, otherwise I won't add it
-    def check_title_books(self) -> list:
-        list_title = []
+def check_master_password(candidate):
+    """True if `candidate` equals the shop owner's password, read from an environment variable.
 
-        for singleBook in self.read_json():
-            list_title.append(singleBook['Title'].lower())
-    
-        return list_title
-    
-
-    #modify_book: Method for modifying a specific field in the book given the title
-    def modify_book(self) -> None:
-        fileOpen = open(self.getNameJsonFile())
-        dataFile = json.load(fileOpen)
-
-        bookToModify = str(input("Enter the title of the book you want to make changes to: ")) #il nome della rosa
-
-        for x in dataFile['Books']:
-
-            if bookToModify.lower().strip() == x['Title'].lower():
-                print(f"For the title '{x['Title']}', which fields do you want to edit?? {', '.join(x.keys())}" )
-                newKey = str(input("Please enter the field to be modified, respecting upper and lower case letters: "))
-
-                if newKey == "Title":
-                    print("You cannot modify the book title. Please choose another field")
-                    break
-
-                if newKey in list(x.keys()):
-                    newValueForKey = str(input("Enter the value that will overwrite the original one: "))
-                    x[newKey] = newValueForKey
-
-                    if newKey == "Year":
-                        if not newValueForKey.isdigit() or int(newValueForKey) < 0:
-                            print("The year you entered is less than zero or you did not enter the correct digits. Please try entering a valid year!")
-                            break
-                    if newKey == "ISBN":
-                        if not newValueForKey.isdigit() or len(newValueForKey) != 13:
-                            print("The length of the ISBN code does not match the 13 digits! I can't continue!")
-                            break
-
-                    if newKey == "Format":
-                        if newValueForKey in ['Papier', 'eBook']:
-                            x[newKey] = newValueForKey
-                        else:
-                            print("I'm sorry, but I can't change this field. It can only be Papier or eBook. Always write in upper and lower case letters!")
-                            break
-
-                    print(f"After the change, this is the result {x[newKey]}")
-                    
-                else:
-                    print("The field you entered does not respect upper and lower case letters. Please respect the characters and write the field you want to modify!")
-
-        json_string = json.dumps(dataFile, indent = 4)
-        with open(self.getNameJsonFile(), 'w') as f:
-            f.write(json_string)
-
-    #delete_book: Deletion is only possible for the shop owner, not the customer, so I ask for the master password.
-    def delete_book(self) -> None:
-        master_psw = str(input("Please insert the master password: ")) #MasterOfBook
-        if master_psw == "MasterOfBooks":
-
-            print("Hello MASTER, these are the titles of the books in the warehouse. Which ones do you want to permanently delete?")
-            print(f"Books titles: {', '.join(self.check_title_books())}")
-            delete_title = str(input("Please enter the name of the book you wish to delete: "))
-
-            if delete_title:
-
-                if delete_title.lower().strip() not in self.check_title_books():
-                    print("The title you entered does not exist, so I will not delete any books!")
-                else:
-                    fileData = open(self.getNameJsonFile())
-                    dataBooks = json.load(fileData)
-                    listDataBooks = dataBooks.copy() #I use .copy to get a true copy
-
-                    for book in dataBooks['Books']:
-                        if book['Title'].lower() == delete_title.strip().lower():
-                            titleB = book['Title']
-                            listDataBooks['Books'].remove(book)
-                            print(f"Book named {titleB} successfully deleted")
-                    
-
-                    jsonString = json.dumps(listDataBooks, indent = 4)
-                    with open(self.getNameJsonFile(), 'w') as f:
-                        f.write(jsonString)
-
-        else:
-            print("I'm sorry, but the password you entered is incorrect!")
-            
-    
-    #add_book: method for add a new book inside the JSON
-    def add_book(self, title: str, author: str, ISBN: str, format: str, language: str, year: str, publishing_house: str) -> None:
-
-        if self.check_input(title, author, ISBN, format, language, year, publishing_house) and format.lower() in ['papier', 'ebook']:
-
-            if title.lower() not in self.check_title_books():
-
-                new_book = {
-                    "Title": title,
-                    "Author": author,
-                    "ISBN": ISBN,
-                    "Format": format,
-                    "Language": language,
-                    "Year": year,
-                    "Publishing_house": publishing_house
-                }
-
-                #Read the file
-                fileBooks = open(self.getNameJsonFile())
-                data_file = json.load(fileBooks)
-                #New book append inside the list
-                data_file["Books"].append(new_book)
-
-                #cast dict in string
-                json_string = json.dumps(data_file, indent = 4, ensure_ascii = False)
-                with open(self.getNameJsonFile(), 'w') as f:
-                    f.write(json_string) #write the new string
-                
-                fileBooks.close()
-
-                print("I add a new book! 📘")
-
-            else:
-                print(f"I'm sorry, but the book you want to add, titled {title}, already exists in our warehouse, so we cannot add a duplicate!")
-        else:
-            print("Sorry, but you have not entered the correct parameter(s). Remember that you must enter a string and not a blank field!")
-        
+    The password is NOT stored in the code: it is a public repository. If the variable is not set,
+    nobody can delete books. compare_digest avoids leaking the password through timing differences.
+    """
+    expected = os.environ.get(MASTER_PASSWORD_VARIABLE)
+    return bool(expected) and hmac.compare_digest(candidate.encode(), expected.encode())
 
 
-    #runOperations: method used to launch the store logic, i.e. operations involving addition, modification or deletion.
-    def runOperations(self) -> None:
-        while True:
-            answerUser = str(input("What kind of operations do you want to perform (add, modify, delete)?  If you want to exit the programme, type quit! "))
-            answerUser_check = answerUser.lower().strip()
-
-            if answerUser_check == "" or answerUser_check == "quit":
-                print("Goodbye, I hope to see you again soon!")
-                break
-                
-            #To simplify things, I assume that the books to be added are added directly without asking the user to fill in all the fields.
-
-            if answerUser_check == "add":
-                self.add_book("The Great Gatsby", "F. Scott Fitzgerald", "9780743273565", "Papier", "English", "1925", "Scribner")
-                self.add_book("Pride and Prejudice", "Jane Austen", "9780141439518", "Papier", "English", "1813", "Penguin Classics")
-                self.add_book("The Catcher in the Rye", "J.D. Salinger", "9780316769488", "Papier", "English", "1951", "Little, Brown and Company")
-                self.add_book("Don Quixote", "Miguel de Cervantes", "9780060934347", "Papier", "English", "1605", "Harper Perennial Modern Classics")
-                print(f"Now we have {self.getNumberOfBooks()} books in stock.")
-                print("-" * 45)
-
-            if answerUser_check == "modify":
-                self.modify_book()
-                print("-" * 45)
-
-            if answerUser_check == "delete":
-                self.delete_book()
-                print("-" * 45)
-            
-            if answerUser_check not in ["add", "modify", "delete"]:
-                print("To continue, I need you to choose one of three operations: add, modify or delete!")
-                print("-" * 45)
-            
-    
-
-        
-
-        
-    
+def clean_isbn(isbn):
+    """Remove hyphens and spaces, check it is a valid ISBN-13 (13 digits + check digit) and return it."""
+    digits = isbn.replace("-", "").replace(" ", "")
+    if len(digits) != 13 or not digits.isdigit():
+        raise ValueError("The ISBN must have exactly 13 digits")
+    total = sum(int(d) * (3 if i % 2 else 1) for i, d in enumerate(digits[:12]))
+    if (10 - total % 10) % 10 != int(digits[12]):
+        raise ValueError("The ISBN check digit is wrong: please check the number")
+    return digits
 
 
+def validate_field(field, value):
+    """Return the cleaned value of one field, or raise ValueError saying what is wrong."""
+    value = str(value).strip()
+    if not value:
+        raise ValueError(f"{field} cannot be empty")
+    if field == "ISBN":
+        return clean_isbn(value)
+    if field == "Year":
+        if not value.isdigit():
+            raise ValueError("The year must contain only digits")
+        return value
+    if field == "Format":
+        for allowed in FORMATS:
+            if value.lower() == allowed.lower():
+                return allowed  # always stored with the official capital letters
+        raise ValueError("The format can only be Papier or eBook")
+    return value
 
 
-    
+class BookShop:
+    def __init__(self, path=DEFAULT_FILE):
+        self.path = Path(path)
+        with open(self.path, encoding="utf-8") as f:
+            self.books = json.load(f)["Books"]
+
+    def titles(self):
+        return [book["Title"] for book in self.books]
+
+    def count(self):
+        return len(self.books)
+
+    def _find(self, title):
+        """Return the book with this title (case-insensitive) or raise LookupError."""
+        wanted = title.strip().lower()
+        for book in self.books:
+            if book["Title"].lower() == wanted:
+                return book
+        raise LookupError(f"No book titled '{title.strip()}'")
+
+    def add_book(self, title, author, isbn, format, language, year, publishing_house):
+        values = dict(zip(FIELDS, (title, author, isbn, format, language, year, publishing_house)))
+        book = {field: validate_field(field, value) for field, value in values.items()}
+        if book["Title"].lower() in (existing.lower() for existing in self.titles()):
+            raise ValueError(f"The book '{book['Title']}' already exists")
+        if book["ISBN"] in (existing["ISBN"] for existing in self.books):
+            raise ValueError("A book with this ISBN already exists")
+        self.books.append(book)
+        self._save()
+        return book
+
+    def modify_book(self, title, field, value):
+        """Change one field of a book. The new value is validated BEFORE anything is changed."""
+        book = self._find(title)
+        field = next((f for f in FIELDS if f.lower() == field.strip().lower()), None)
+        if field is None:
+            raise ValueError(f"The field must be one of: {', '.join(FIELDS)}")
+        if field == "Title":
+            raise ValueError("You cannot modify the book title")
+        clean = validate_field(field, value)
+        if field == "ISBN" and any(other["ISBN"] == clean for other in self.books if other is not book):
+            raise ValueError("A book with this ISBN already exists")
+        book[field] = clean
+        self._save()
+        return book
+
+    def delete_book(self, title):
+        """Remove the book with this title and return it. Asking for the password is the caller's job."""
+        book = self._find(title)
+        self.books.remove(book)
+        self._save()
+        return book
+
+    def _save(self):
+        # Write a copy first and then swap it in: a crash can never leave a half-written file.
+        temporary = self.path.with_name(self.path.name + ".tmp")
+        with open(temporary, "w", encoding="utf-8") as f:
+            json.dump({"Books": self.books}, f, indent=4, ensure_ascii=False)
+        os.replace(temporary, self.path)
